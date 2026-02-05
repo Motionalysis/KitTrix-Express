@@ -29,8 +29,14 @@ const Dashboard: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
 
   const [kittingJobs, setKittingJobs] = useState<KittingJob[]>([]);
-  const [viewMode, setViewMode] = useState<'all' | 'events' | 'kitting-jobs'>('all');
-  const [calendarView, setCalendarView] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
+  const [viewMode, setViewMode] = useState<'all' | 'events' | 'kitting-jobs'>(() => {
+    const saved = sessionStorage.getItem('dashboard-viewMode');
+    return (saved as 'all' | 'events' | 'kitting-jobs') || 'all';
+  });
+  const [calendarView, setCalendarView] = useState<'daily' | 'weekly' | 'monthly'>(() => {
+    const saved = sessionStorage.getItem('dashboard-calendarView');
+    return (saved as 'daily' | 'weekly' | 'monthly') || 'monthly';
+  });
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const [mounted, setMounted] = useState(false);
@@ -122,6 +128,16 @@ const Dashboard: React.FC = () => {
       window.removeEventListener('openDelayManager', handleOpenDelayManager as EventListener);
     };
   }, []);
+
+  // Persist viewMode to sessionStorage
+  useEffect(() => {
+    sessionStorage.setItem('dashboard-viewMode', viewMode);
+  }, [viewMode]);
+
+  // Persist calendarView to sessionStorage
+  useEffect(() => {
+    sessionStorage.setItem('dashboard-calendarView', calendarView);
+  }, [calendarView]);
 
   const loadActiveShifts = async () => {
     try {
@@ -307,7 +323,13 @@ const Dashboard: React.FC = () => {
    */
   const kittingJobToEvents = (job: any): Event[] => {
     try {
-      // DEBUG: DISABLED - too much logging
+      // DEBUG: Duration conversion check
+      if (job.jobNumber === 'pkg') {
+        console.log('📅 kittingJobToEvents called for pkg');
+        console.log('  Duration:', job.expectedJobDuration, 's');
+        console.log('  Is Y scenario?', !!job.__yScenario);
+        console.log('  Scenario name:', job.__yScenarioName || 'N/A');
+      }
 
       // Determine the start date and time for the job
       // Priority: scheduledDate/scheduledStartTime > current date/8:00 AM
@@ -336,6 +358,16 @@ const Dashboard: React.FC = () => {
           job.jobNumber  // Pass job number for debugging
         );
 
+        // DEBUG: Track calendar event date/time for pkg job
+        if (job.jobNumber === 'pkg') {
+          console.log('📅 Calendar event for pkg:');
+          console.log('  Is Y scenario?', !!job.__yScenario);
+          console.log('  Start:', startDate.toLocaleString());
+          console.log('  End:', endDate.toLocaleString());
+          console.log('  Duration:', job.expectedJobDuration + 's', '(' + (job.expectedJobDuration / 3600).toFixed(2) + 'h)');
+          console.log('  Station count:', job.stationCount);
+        }
+
         // For now, create a single event spanning from start to end
         // TODO: In Sprint 3, split this into per-day events for multi-day jobs
         const startDateStr = startDate.toISOString().split('T')[0];
@@ -351,6 +383,14 @@ const Dashboard: React.FC = () => {
 
           while (currentDate <= endDate && dayCounter < 30) {
             const currentDateStr = currentDate.toISOString().split('T')[0];
+
+            // Skip weekends if job doesn't include weekends
+            const isWeekendDay = currentDate.getDay() === 0 || currentDate.getDay() === 6;
+            if (isWeekendDay && !job.includeWeekends) {
+              currentDate.setDate(currentDate.getDate() + 1);
+              continue;
+            }
+
             const isLastDay = currentDateStr === endDateStr;
             const isFirstDay = dayCounter === 0;
 
@@ -1105,7 +1145,7 @@ const Dashboard: React.FC = () => {
         }
 
         // Refresh jobs to show updated duration
-        fetchKittingJobs();
+        await fetchKittingJobs();
         toast.success(`✓ Updated stations to ${stationCount}`);
       }
     } catch (error) {
@@ -1236,8 +1276,7 @@ const Dashboard: React.FC = () => {
         {/* Filter Controls */}
         <div className="bg-white rounded-lg shadow-md p-4 m-2 flex-shrink-0">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <h2 className="text-lg font-semibold text-gray-800">Calendar View</h2>
+            <div className="flex items-center">
               {/* Calendar View Toggle */}
               <div className="flex bg-gray-100 rounded-lg p-1">
                 <button

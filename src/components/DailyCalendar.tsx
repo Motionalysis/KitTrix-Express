@@ -130,10 +130,6 @@ const DailyCalendar: React.FC<DailyCalendarProps> = ({
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
-      activeId: active.id,
-      overId: over?.id,
-      hasOver: !!over
-    });
     setActiveEvent(null);
 
     if (!over) {

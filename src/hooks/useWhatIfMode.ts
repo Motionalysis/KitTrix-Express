@@ -495,14 +495,16 @@ export function useWhatIfMode(productionJobs: KittingJob[]) {
   /**
    * Discard scenario (delete without applying changes)
    */
-  const discardScenario = async () => {
-    if (!activeScenario) {
-      throw new Error('No active scenario to discard');
+  const discardScenario = async (scenarioId?: string) => {
+    // If no scenarioId provided, use active scenario
+    const targetScenarioId = scenarioId || activeScenario?.id;
+
+    if (!targetScenarioId) {
+      throw new Error('No scenario to discard');
     }
 
     try {
-
-      const response = await fetch(apiUrl(`/api/scenarios/${activeScenario.id}`), {
+      const response = await fetch(apiUrl(`/api/scenarios/${targetScenarioId}`), {
         method: 'DELETE'
       });
 
@@ -510,13 +512,16 @@ export function useWhatIfMode(productionJobs: KittingJob[]) {
         throw new Error('Failed to discard scenario');
       }
 
-
-      setMode('production');
-      setActiveScenario(null);
+      // If we deleted the active scenario, reset to production mode
+      if (activeScenario?.id === targetScenarioId) {
+        setMode('production');
+        setActiveScenario(null);
+      }
 
       // Broadcast to other windows
       broadcastChannel?.postMessage({
-        type: 'scenario-discarded'
+        type: 'scenario-discarded',
+        scenarioId: targetScenarioId
       });
 
       // Refresh scenarios list
@@ -655,6 +660,12 @@ export function useWhatIfMode(productionJobs: KittingJob[]) {
           case 'MODIFY':
             modifiedJobs = modifiedJobs.map(job => {
               if (job.id === change.jobId) {
+                console.log('🐛 DEBUG: Y scenario MODIFY case');
+                console.log('  Job:', job.jobNumber, 'ID:', job.id);
+                console.log('  change.changeData:', change.changeData);
+                console.log('  stationCount in changeData:', change.changeData.stationCount);
+                console.log('  stationCount !== undefined?', change.changeData.stationCount !== undefined);
+
                 let modifiedJob = {
                   ...job,
                   ...change.changeData,
@@ -667,12 +678,23 @@ export function useWhatIfMode(productionJobs: KittingJob[]) {
                 if (change.changeData.stationCount !== undefined) {
                   const originalStationCount = job.stationCount || 1;
 
+                  console.log('🚨 BEFORE recalculateJobDuration:');
+                  console.log('  job.expectedJobDuration:', job.expectedJobDuration);
+                  console.log('  job.stationCount:', job.stationCount);
+                  console.log('  job.totalKitSeconds:', job.totalKitSeconds);
+                  console.log('  job.originalStationCount:', job.originalStationCount);
+                  console.log('  Calling with newStationCount:', change.changeData.stationCount);
+
                   // Use the same recalculateJobDuration function that production jobs use
                   // This ensures consistent duration calculation logic
                   modifiedJob = recalculateJobDuration(
                     job,  // Pass ORIGINAL job (before changeData applied)
                     change.changeData.stationCount
                   );
+
+                  console.log('🚨 AFTER recalculateJobDuration:');
+                  console.log('  modifiedJob.expectedJobDuration:', modifiedJob.expectedJobDuration);
+                  console.log('  modifiedJob.stationCount:', modifiedJob.stationCount);
 
                   // Re-apply Y scenario markers that recalculateJobDuration doesn't know about
                   modifiedJob.__yScenario = scenario.id;
@@ -681,6 +703,10 @@ export function useWhatIfMode(productionJobs: KittingJob[]) {
                   // Re-apply any other changes from changeData (except stationCount which was already applied)
                   const { stationCount, ...otherChanges } = change.changeData;
                   modifiedJob = { ...modifiedJob, ...otherChanges };
+
+                  console.log('🚨 AFTER re-applying otherChanges:');
+                  console.log('  modifiedJob.expectedJobDuration:', modifiedJob.expectedJobDuration);
+                  console.log('  otherChanges:', otherChanges);
 
                   console.log('🔍 DIAGNOSTIC: Y scenario duration recalculation');
                   console.log('  Job:', job.jobNumber, 'Scenario:', scenario.name);

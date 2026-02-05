@@ -4,6 +4,7 @@ import { Event, DragData } from '../types/event';
 import ResizableEvent from './ResizableEvent';
 import JobContextMenu from './JobContextMenu';
 import { Shift } from '../utils/shiftScheduling';
+import { calculateOverlapLayout } from '../utils/calendarLayout';
 
 interface WeeklyCalendarProps {
   events: Event[];
@@ -277,6 +278,7 @@ const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
               {weekDays.map((day, dayIndex) => {
                 const dateStr = formatDate(day);
                 const dayEvents = getEventsForDate(dateStr);
+                const overlapLayout = calculateOverlapLayout(dayEvents);
 
                 return (
                   <div
@@ -306,12 +308,17 @@ const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
                       const minHeight = densityMode === 'compact' ? 16 : densityMode === 'comfortable' ? 32 : 24;
                       const height = Math.max(durationInMinutes * pixelsPerMinute, minHeight);
 
+                      // Get overlap layout info for side-by-side positioning
+                      const layoutInfo = overlapLayout.find(layout => layout.event.id === event.id);
+
                       return (
                         <DraggableWeeklyEvent
                           key={event.id}
                           event={event}
                           top={top}
                           height={height}
+                          left={layoutInfo?.left || 0}
+                          width={layoutInfo?.width || 100}
                           formatTime={formatTime}
                           onNavigateToDay={onNavigateToDay}
                           onContextMenu={handleEventContextMenu}
@@ -381,10 +388,12 @@ const DraggableWeeklyEvent: React.FC<{
   event: Event;
   top: number;
   height: number;
+  left?: number;
+  width?: number;
   formatTime: (time: string) => string;
   onNavigateToDay?: (date: string) => void;
   onContextMenu: (e: React.MouseEvent, event: Event) => void;
-}> = ({ event, top, height, formatTime, onNavigateToDay, onContextMenu }) => {
+}> = ({ event, top, height, left = 0, width = 100, formatTime, onNavigateToDay, onContextMenu }) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `weekly-${event.id}`,
     data: {
@@ -406,17 +415,30 @@ const DraggableWeeklyEvent: React.FC<{
     },
   };
 
+  // Check if this is a Y scenario overlay
+  const isYScenario = !!(event as any).__yScenario;
+
+  // Apply Y scenario ghost styling
+  const yScenarioBorder = isYScenario
+    ? 'border-4 border-dashed border-purple-500/80 shadow-lg shadow-purple-500/30'
+    : '';
+  const yScenarioOpacity = isYScenario ? 'opacity-40' : '';
+  const yScenarioBackdrop = isYScenario ? 'backdrop-blur-sm' : '';
+  const yScenarioPattern = isYScenario ? 'bg-gradient-to-br from-purple-300/20 to-transparent' : '';
+
   return (
     <div
       ref={setNodeRef}
       {...customListeners}
       {...attributes}
-      className={`absolute left-0.5 right-0.5 p-1.5 rounded shadow-sm cursor-move ${event.color} text-white overflow-hidden hover:shadow-md transition-all ${
+      className={`absolute p-1.5 rounded shadow-sm cursor-move ${event.color} text-white overflow-hidden hover:shadow-md transition-all ${
         isDragging ? 'opacity-50' : ''
-      }`}
+      } ${yScenarioBorder} ${yScenarioOpacity} ${yScenarioBackdrop} ${yScenarioPattern}`}
       style={{
         top: `${top}px`,
         height: `${height}px`,
+        left: `${left}%`,
+        width: `${width}%`,
         WebkitTouchCallout: 'none',
         WebkitUserSelect: 'none',
         KhtmlUserSelect: 'none',
@@ -437,6 +459,13 @@ const DraggableWeeklyEvent: React.FC<{
       }}
       onContextMenu={(e) => onContextMenu(e, event)}
     >
+      {/* Y Scenario Name Badge (top-left) */}
+      {isYScenario && (
+        <div className="absolute top-0.5 left-0.5 bg-purple-600/90 text-white text-[10px] px-1 py-0.5 rounded font-semibold shadow-sm z-10">
+          🔮 Y: {(event as any).__yScenarioName}
+        </div>
+      )}
+
       <div className="flex items-start justify-between gap-1 h-full">
         <div className="text-xs font-semibold truncate flex-1">{event.title}</div>
         <div className="text-xs opacity-90 whitespace-nowrap flex-shrink-0">{formatTime(event.startTime)}</div>

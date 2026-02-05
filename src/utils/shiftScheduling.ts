@@ -396,6 +396,15 @@ export function scheduleJobForwardWithConfig(
 ): Date {
   const isDebugJob = debugJobNumber === '2503-RUSH';
 
+  if (isDebugJob) {
+    console.log('🔍 DIAGNOSTIC: scheduleJobForwardWithConfig START');
+    console.log('  Job:', debugJobNumber);
+    console.log('  Start time:', startTime.toLocaleString());
+    console.log('  Duration:', durationSeconds + 's', '(' + (durationSeconds / 3600).toFixed(2) + 'h)');
+    console.log('  Allowed shifts:', allowedShiftIds);
+    console.log('  Include weekends?', includeWeekends);
+  }
+
   // Determine which shifts to use
   let shiftsToUse: Shift[];
 
@@ -426,6 +435,10 @@ export function scheduleJobForwardWithConfig(
   while (remainingSeconds > 0) {
     loopCount++;
     if (isDebugJob && loopCount <= 20) {
+      console.log('🔍 DIAGNOSTIC: scheduleJobForwardWithConfig loop', loopCount);
+      console.log('  Current time:', currentTime.toLocaleString());
+      console.log('  Remaining:', remainingSeconds + 's', '(' + (remainingSeconds / 3600).toFixed(2) + 'h)');
+      console.log('  Is weekend?', isWeekend(currentTime));
     }
 
     // Check if we're on a weekend and should skip
@@ -447,6 +460,7 @@ export function scheduleJobForwardWithConfig(
     }
 
     if (isDebugJob && loopCount <= 20) {
+      console.log('  Current shift:', currentShift.name, '(' + currentShift.startTime + '-' + currentShift.endTime + ')');
     }
 
     // Calculate time until end of current productive period
@@ -479,19 +493,36 @@ export function scheduleJobForwardWithConfig(
     const availableMinutes = endOfPeriodMinutes - currentMinutes;
     const availableSeconds = availableMinutes * 60;
 
+    if (isDebugJob && loopCount <= 20) {
+      console.log('  Available in this period:', availableSeconds + 's', '(' + (availableSeconds / 3600).toFixed(2) + 'h)');
+    }
+
     if (availableSeconds >= remainingSeconds) {
       // Job finishes within this productive period
       currentTime = new Date(currentTime.getTime() + remainingSeconds * 1000);
+      if (isDebugJob && loopCount <= 20) {
+        console.log('  ✅ Job finishes within this period at:', currentTime.toLocaleString());
+      }
       remainingSeconds = 0;
     } else {
       // Use all available time in this period, move to next
       currentTime = new Date(currentTime.getTime() + availableSeconds * 1000);
       remainingSeconds -= availableSeconds;
+      if (isDebugJob && loopCount <= 20) {
+        console.log('  ⏭️ Period consumed, moving to next. Still need:', remainingSeconds + 's');
+      }
       currentTime = getNextProductiveTimeWithConfig(currentTime, shiftsToUse, includeWeekends);
     }
   }
 
   const totalDays = Math.ceil((currentTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (isDebugJob) {
+    console.log('🔍 DIAGNOSTIC: scheduleJobForwardWithConfig END');
+    console.log('  End time:', currentTime.toLocaleString());
+    console.log('  Total calendar days:', totalDays);
+    console.log('  Calendar span:', startTime.toLocaleDateString(), '→', currentTime.toLocaleDateString());
+  }
 
   return currentTime;
 }
@@ -536,8 +567,15 @@ export function recalculateJobDuration(
 
   console.log('🔍 DIAGNOSTIC: Recalculating job duration');
   console.log('  Job:', job.jobNumber || 'N/A');
-  console.log('  totalKitSeconds:', totalKitSeconds, 'stationCount:', effectiveStationCount);
-  console.log('  Result:', newExpectedJobDuration + 's', '(was', job.expectedJobDuration + 's)');
+  console.log('  Input job.expectedJobDuration:', job.expectedJobDuration);
+  console.log('  Input job.stationCount:', job.stationCount);
+  console.log('  Input job.totalKitSeconds:', job.totalKitSeconds);
+  console.log('  Input job.originalStationCount:', job.originalStationCount);
+  console.log('  Requested new stationCount:', stationCount);
+  console.log('  Calculated totalKitSeconds:', totalKitSeconds);
+  console.log('  Calculated effectiveStationCount:', effectiveStationCount);
+  console.log('  Formula: totalKitSeconds / effectiveStationCount =', totalKitSeconds, '/', effectiveStationCount);
+  console.log('  Result newExpectedJobDuration:', newExpectedJobDuration + 's', '(was', job.expectedJobDuration + 's)');
 
   return {
     ...job,

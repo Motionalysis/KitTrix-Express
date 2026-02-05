@@ -64,14 +64,14 @@ const Navigation: React.FC = () => {
     switch (role) {
       case 'ADMIN':
         return [
-          { href: '/', label: 'Dashboard', icon: '📊' },
+          { href: '/', label: 'Calendar', icon: '📊' },
           { href: '/admin', label: 'Admin', icon: '⚙️' },
           { href: '/analytics', label: 'Analytics', icon: '📈' },
         ];
 
       case 'SUPERVISOR':
         return [
-          { href: '/', label: 'Dashboard', icon: '📊' },
+          { href: '/', label: 'Calendar', icon: '📊' },
           { href: '/analytics', label: 'Analytics', icon: '📈' },
         ];
 

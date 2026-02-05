@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import CustomerAutocomplete from '../components/CustomerAutocomplete';
 import ShiftSelector from '../components/ShiftSelector';
+import JobTypeSelector from '../components/JobTypeSelector';
+import ConditionManager from '../components/ConditionManager';
 import { apiUrl } from '../config/api';
 
 interface RouteStep {
@@ -27,6 +29,7 @@ interface JobFormData {
   scheduledDate: string;
   scheduledStartTime: string;
   executionInterface: 'STEPS' | 'TARGET' | 'BASIC';
+  jobType: string;
   setup: number;
   makeReady: number;
   takeDown: number;
@@ -55,6 +58,7 @@ const EditJob: React.FC = () => {
     scheduledDate: '',
     scheduledStartTime: '',
     executionInterface: 'STEPS',
+    jobType: 'KITTING',
     setup: 0,
     makeReady: 0,
     takeDown: 0,
@@ -69,6 +73,12 @@ const EditJob: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conditionManagerState, setConditionManagerState] = useState<{
+    isOpen: boolean;
+    routeStep?: RouteStep;
+  }>({
+    isOpen: false
+  });
 
   useEffect(() => {
     if (!isNewJob && jobId) {
@@ -93,6 +103,7 @@ const EditJob: React.FC = () => {
           scheduledDate: job.scheduledDate ? new Date(job.scheduledDate).toISOString().slice(0, 10) : '',
           scheduledStartTime: job.scheduledStartTime || '',
           executionInterface: job.executionInterface || 'STEPS',
+          jobType: job.jobType || 'KITTING',
           setup: job.setup || 0,
           makeReady: job.makeReady || 0,
           takeDown: job.takeDown || 0,
@@ -178,10 +189,19 @@ const EditJob: React.FC = () => {
       const url = isNewJob ? apiUrl('/api/kitting-jobs') : apiUrl(`/api/kitting-jobs/${jobId}`);
       const method = isNewJob ? 'POST' : 'PATCH';
 
+      // Recalculate durations immediately before submission to ensure they're up-to-date
+      // This prevents race conditions where useEffect hasn't run yet
+      const kitDuration = formData.routeSteps.reduce((sum, step) => sum + step.expectedSeconds, 0);
+      const totalKitTime = kitDuration * formData.orderedQuantity;
+      const parallelizedKitTime = Math.ceil(totalKitTime / formData.stationCount);
+      const calculatedJobDuration = formData.setup + formData.makeReady + parallelizedKitTime + formData.takeDown;
+
       // Prepare job data - exclude routeSteps for updates
       const { routeSteps, ...jobData } = formData;
       const jobPayload = {
         ...jobData,
+        expectedKitDuration: kitDuration, // Use freshly calculated value
+        expectedJobDuration: calculatedJobDuration, // Use freshly calculated value
         dueDate: new Date(formData.dueDate).toISOString(),
         scheduledDate: formData.scheduledDate ? new Date(formData.scheduledDate).toISOString() : null,
         scheduledStartTime: formData.scheduledStartTime || null,
@@ -404,15 +424,25 @@ const EditJob: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Execution Interface *</label>
                 <select
                   value={formData.executionInterface}
-                  onChange={(e) => handleInputChange('executionInterface', e.target.value as 'STEPS' | 'TARGET' | 'BASIC')}
+                  onChange={(e) => handleInputChange('executionInterface', e.target.value as 'STEPS' | 'TARGET' | 'BASIC' | 'START_STOP')}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="STEPS">📋 Steps - Instruction-driven with media viewer</option>
                   <option value="TARGET">🎯 Target - Performance-focused circular view</option>
                   <option value="BASIC">⚡ Basic - One-button simplicity</option>
+                  <option value="START_STOP">🔄 Start/Stop - Two-button toggle for packaging jobs</option>
                 </select>
                 <p className="text-xs text-gray-500 mt-1">Choose how workers will interact with this job during execution</p>
               </div>
+            </div>
+
+            {/* Job Type Selector */}
+            <div className="border-t pt-6">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">Job Type</h3>
+              <JobTypeSelector
+                selectedJobType={formData.jobType}
+                onChange={(jobType) => handleInputChange('jobType', jobType)}
+              />
             </div>
 
             {/* Shift and Weekend Configuration */}
@@ -569,13 +599,26 @@ const EditJob: React.FC = () => {
                 <div key={index} className="border border-gray-200 rounded-lg p-4 mb-4">
                   <div className="flex justify-between items-center mb-3">
                     <h4 className="font-medium text-gray-700">Step {index + 1}</h4>
-                    <button
-                      type="button"
-                      onClick={() => removeRouteStep(index)}
-                      className="text-red-500 hover:text-red-700"
-                    >
-                      Remove
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {step.id && (
+                        <button
+                          type="button"
+                          onClick={() => setConditionManagerState({ isOpen: true, routeStep: step })}
+                          className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-sm rounded-lg transition-colors flex items-center gap-1"
+                          title="Manage conditions for this step"
+                        >
+                          <span>⚙️</span>
+                          Conditions
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeRouteStep(index)}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -693,6 +736,17 @@ const EditJob: React.FC = () => {
           </form>
         </div>
       </div>
+
+      {/* Condition Manager Modal */}
+      {conditionManagerState.isOpen && conditionManagerState.routeStep && (
+        <ConditionManager
+          isOpen={conditionManagerState.isOpen}
+          onClose={() => setConditionManagerState({ isOpen: false })}
+          routeStep={conditionManagerState.routeStep}
+          jobNumber={formData.jobNumber}
+          customerName={formData.customerName}
+        />
+      )}
     </div>
   );
 };

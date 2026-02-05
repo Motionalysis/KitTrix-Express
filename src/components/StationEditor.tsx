@@ -123,13 +123,23 @@ const StationEditor: React.FC<StationEditorProps> = ({
               </div>
             </div>
 
-            {/* Impact Note */}
-            {stationCount !== job.stationCount && (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-                <strong>ℹ️ Note:</strong> Changing stations from <strong>{job.stationCount}</strong> to{' '}
-                <strong>{stationCount}</strong> will recalculate the job duration and update the schedule.
-              </div>
-            )}
+            {/* Impact Note - Always visible to prevent modal resize */}
+            <div className={`p-3 border rounded-lg text-sm ${
+              stationCount !== job.stationCount
+                ? 'bg-blue-50 border-blue-200 text-blue-800'
+                : 'bg-gray-50 border-gray-200 text-gray-600'
+            }`}>
+              {stationCount !== job.stationCount ? (
+                <>
+                  <strong>ℹ️ Note:</strong> Changing stations from <strong>{job.stationCount}</strong> to{' '}
+                  <strong>{stationCount}</strong> will recalculate the job duration and update the schedule.
+                </>
+              ) : (
+                <>
+                  <strong>ℹ️ Info:</strong> Current station count: <strong>{job.stationCount}</strong>. Changes will recalculate job duration.
+                </>
+              )}
+            </div>
           </div>
 
           {/* Footer */}

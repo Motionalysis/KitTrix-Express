@@ -1,5 +1,5 @@
 export type InstructionType = 'NONE' | 'VIDEO' | 'IMAGE' | 'TEXT';
-export type ExecutionInterface = 'STEPS' | 'TARGET' | 'BASIC';
+export type ExecutionInterface = 'STEPS' | 'TARGET' | 'BASIC' | 'START_STOP';
 
 export interface RouteStep {
   id?: string;
@@ -84,4 +84,115 @@ export interface TimerState {
   isRunning: boolean;
   isPaused: boolean;
   pausedDuration: number;
+}
+
+// ============================================================================
+// JOB TYPE SYSTEM
+// ============================================================================
+
+export interface JobType {
+  id: string;
+  name: string; // "KITTING", "PACKAGING", "ASSEMBLY"
+  displayName: string; // "Kitting Job", "Packaging Job"
+  description?: string;
+  icon?: string; // Emoji or icon identifier
+  color?: string; // Hex color for UI
+  isActive: boolean;
+  config?: any; // Type-specific configuration
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================================================
+// CONDITION SYSTEM
+// ============================================================================
+
+export type ConditionType =
+  | 'MATERIAL_READY'
+  | 'ART_APPROVAL'
+  | 'TOOLING_PRESENT'
+  | 'QC_CHECK'
+  | 'CUSTOM';
+
+export type ConditionPosition = 'BEFORE_STEP' | 'AFTER_STEP';
+
+export interface RouteStepCondition {
+  id: string;
+  routeStepId: string;
+  conditionType: ConditionType;
+  name: string; // "Material Ready", "Art Approval"
+  description?: string;
+  position: ConditionPosition; // BEFORE_STEP or AFTER_STEP
+  isRequired: boolean;
+  validationApi?: string; // Optional API endpoint for automated validation
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConditionValidation {
+  id: string;
+  conditionId: string;
+  executionId: string; // KitExecution or StepExecution ID
+  validatedBy: string; // User ID
+  validatedAt: string;
+  bypassed: boolean; // Supervisor override flag
+  bypassedBy?: string; // Supervisor user ID
+  notes?: string;
+}
+
+// ============================================================================
+// TEMPLATE SYSTEM
+// ============================================================================
+
+export interface JobTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  jobType: string; // Job type name
+  templateData: any; // Complete job configuration
+  isPublic: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RouteStepTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  expectedSeconds: number;
+  instructionType: InstructionType;
+  instructionUrl?: string;
+  instructionText?: string;
+  autoLoop: boolean;
+  category?: string; // "Assembly", "Inspection", "Packaging"
+  isPublic: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  conditions?: RouteStepConditionTemplate[];
+}
+
+export interface RouteStepConditionTemplate {
+  id: string;
+  stepTemplateId?: string;
+  name: string;
+  description?: string;
+  conditionType: ConditionType;
+  position: ConditionPosition;
+  isRequired: boolean;
+  validationApi?: string;
+  isPublic: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================================================
+// EXTENDED KITTING JOB WITH NEW FIELDS
+// ============================================================================
+
+export interface ExtendedKittingJob extends KittingJob {
+  jobType: string; // "KITTING", "PACKAGING", etc.
+  jobTypeConfig?: any; // Type-specific metadata
 }

@@ -1166,6 +1166,326 @@ app.delete('/api/delays/:id', async (req, res) => {
   }
 });
 
+// ============================================================================
+// JOB TYPE MANAGEMENT API
+// ============================================================================
+
+// GET /api/job-types - List all job types
+app.get('/api/job-types', async (req, res) => {
+  try {
+    const { activeOnly } = req.query;
+    const jobTypes = await prisma.jobType.findMany({
+      where: activeOnly === 'true' ? { isActive: true } : undefined,
+      orderBy: { name: 'asc' }
+    });
+    console.log(`📋 Retrieved ${jobTypes.length} job types`);
+    res.json(jobTypes);
+  } catch (error) {
+    console.error('Error fetching job types:', error);
+    res.status(500).json({ error: 'Failed to fetch job types' });
+  }
+});
+
+// POST /api/job-types - Create new job type (admin only)
+app.post('/api/job-types', async (req, res) => {
+  try {
+    const jobType = await prisma.jobType.create({
+      data: req.body
+    });
+    console.log(`✨ Created job type: ${jobType.name}`);
+    res.status(201).json(jobType);
+  } catch (error) {
+    console.error('Error creating job type:', error);
+    res.status(500).json({ error: 'Failed to create job type' });
+  }
+});
+
+// PATCH /api/job-types/:id - Update job type
+app.patch('/api/job-types/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const jobType = await prisma.jobType.update({
+      where: { id },
+      data: req.body
+    });
+    console.log(`📝 Updated job type: ${jobType.name}`);
+    res.json(jobType);
+  } catch (error) {
+    console.error('Error updating job type:', error);
+    res.status(500).json({ error: 'Failed to update job type' });
+  }
+});
+
+// DELETE /api/job-types/:id - Deactivate job type
+app.delete('/api/job-types/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const jobType = await prisma.jobType.update({
+      where: { id },
+      data: { isActive: false }
+    });
+    console.log(`🗑️ Deactivated job type: ${jobType.name}`);
+    res.json({ success: true, message: 'Job type deactivated' });
+  } catch (error) {
+    console.error('Error deactivating job type:', error);
+    res.status(500).json({ error: 'Failed to deactivate job type' });
+  }
+});
+
+// ============================================================================
+// CONDITION MANAGEMENT API
+// ============================================================================
+
+// GET /api/route-steps/:stepId/conditions - List conditions for a route step
+app.get('/api/route-steps/:stepId/conditions', async (req, res) => {
+  try {
+    const { stepId } = req.params;
+    const conditions = await prisma.routeStepCondition.findMany({
+      where: { routeStepId: stepId },
+      orderBy: { position: 'asc' }
+    });
+    console.log(`📋 Retrieved ${conditions.length} conditions for step ${stepId}`);
+    res.json(conditions);
+  } catch (error) {
+    console.error('Error fetching conditions:', error);
+    res.status(500).json({ error: 'Failed to fetch conditions' });
+  }
+});
+
+// POST /api/route-steps/:stepId/conditions - Add condition to route step
+app.post('/api/route-steps/:stepId/conditions', async (req, res) => {
+  try {
+    const { stepId } = req.params;
+    const condition = await prisma.routeStepCondition.create({
+      data: {
+        ...req.body,
+        routeStepId: stepId
+      }
+    });
+    console.log(`✨ Created condition: ${condition.name} for step ${stepId}`);
+    res.status(201).json(condition);
+  } catch (error) {
+    console.error('Error creating condition:', error);
+    res.status(500).json({ error: 'Failed to create condition' });
+  }
+});
+
+// PATCH /api/conditions/:id - Update condition
+app.patch('/api/conditions/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const condition = await prisma.routeStepCondition.update({
+      where: { id },
+      data: req.body
+    });
+    console.log(`📝 Updated condition: ${condition.name}`);
+    res.json(condition);
+  } catch (error) {
+    console.error('Error updating condition:', error);
+    res.status(500).json({ error: 'Failed to update condition' });
+  }
+});
+
+// DELETE /api/conditions/:id - Remove condition
+app.delete('/api/conditions/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const condition = await prisma.routeStepCondition.delete({
+      where: { id }
+    });
+    console.log(`🗑️ Deleted condition: ${condition.name}`);
+    res.json({ success: true, message: 'Condition deleted' });
+  } catch (error) {
+    console.error('Error deleting condition:', error);
+    res.status(500).json({ error: 'Failed to delete condition' });
+  }
+});
+
+// POST /api/conditions/:id/validate - Worker validates condition
+app.post('/api/conditions/:id/validate', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { executionId, validatedBy, notes } = req.body;
+
+    const validation = await prisma.conditionValidation.create({
+      data: {
+        conditionId: id,
+        executionId,
+        validatedBy,
+        notes,
+        bypassed: false
+      }
+    });
+
+    console.log(`✅ Condition ${id} validated by ${validatedBy}`);
+    res.status(201).json(validation);
+  } catch (error) {
+    console.error('Error validating condition:', error);
+    res.status(500).json({ error: 'Failed to validate condition' });
+  }
+});
+
+// POST /api/conditions/:id/bypass - Supervisor bypasses condition
+app.post('/api/conditions/:id/bypass', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { executionId, validatedBy, bypassedBy, notes } = req.body;
+
+    const validation = await prisma.conditionValidation.create({
+      data: {
+        conditionId: id,
+        executionId,
+        validatedBy,
+        bypassed: true,
+        bypassedBy,
+        notes
+      }
+    });
+
+    console.log(`⚠️ Condition ${id} bypassed by supervisor ${bypassedBy}`);
+    res.status(201).json(validation);
+  } catch (error) {
+    console.error('Error bypassing condition:', error);
+    res.status(500).json({ error: 'Failed to bypass condition' });
+  }
+});
+
+// ============================================================================
+// TEMPLATE MANAGEMENT API
+// ============================================================================
+
+// GET /api/job-templates - List job templates
+app.get('/api/job-templates', async (req, res) => {
+  try {
+    const { jobType, publicOnly } = req.query;
+    const templates = await prisma.jobTemplate.findMany({
+      where: {
+        ...(jobType ? { jobType } : {}),
+        ...(publicOnly === 'true' ? { isPublic: true } : {})
+      },
+      orderBy: { name: 'asc' }
+    });
+    console.log(`📋 Retrieved ${templates.length} job templates`);
+    res.json(templates);
+  } catch (error) {
+    console.error('Error fetching job templates:', error);
+    res.status(500).json({ error: 'Failed to fetch job templates' });
+  }
+});
+
+// POST /api/job-templates - Create job template
+app.post('/api/job-templates', async (req, res) => {
+  try {
+    const template = await prisma.jobTemplate.create({
+      data: req.body
+    });
+    console.log(`✨ Created job template: ${template.name}`);
+    res.status(201).json(template);
+  } catch (error) {
+    console.error('Error creating job template:', error);
+    res.status(500).json({ error: 'Failed to create job template' });
+  }
+});
+
+// POST /api/job-templates/:id/instantiate - Create job from template
+app.post('/api/job-templates/:id/instantiate', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const template = await prisma.jobTemplate.findUnique({
+      where: { id }
+    });
+
+    if (!template) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    // Merge template data with any overrides from request body
+    const jobData = {
+      ...template.templateData,
+      ...req.body
+    };
+
+    const job = await prisma.kittingJob.create({
+      data: jobData
+    });
+
+    console.log(`✨ Created job from template: ${template.name} → ${job.jobNumber}`);
+    res.status(201).json(job);
+  } catch (error) {
+    console.error('Error instantiating job template:', error);
+    res.status(500).json({ error: 'Failed to create job from template' });
+  }
+});
+
+// GET /api/route-step-templates - List route step templates
+app.get('/api/route-step-templates', async (req, res) => {
+  try {
+    const { category, publicOnly } = req.query;
+    const templates = await prisma.routeStepTemplate.findMany({
+      where: {
+        ...(category ? { category } : {}),
+        ...(publicOnly === 'true' ? { isPublic: true } : {})
+      },
+      include: {
+        conditions: true
+      },
+      orderBy: { name: 'asc' }
+    });
+    console.log(`📋 Retrieved ${templates.length} route step templates`);
+    res.json(templates);
+  } catch (error) {
+    console.error('Error fetching route step templates:', error);
+    res.status(500).json({ error: 'Failed to fetch route step templates' });
+  }
+});
+
+// POST /api/route-step-templates - Create route step template
+app.post('/api/route-step-templates', async (req, res) => {
+  try {
+    const template = await prisma.routeStepTemplate.create({
+      data: req.body
+    });
+    console.log(`✨ Created route step template: ${template.name}`);
+    res.status(201).json(template);
+  } catch (error) {
+    console.error('Error creating route step template:', error);
+    res.status(500).json({ error: 'Failed to create route step template' });
+  }
+});
+
+// GET /api/condition-templates - List condition templates
+app.get('/api/condition-templates', async (req, res) => {
+  try {
+    const { conditionType, publicOnly } = req.query;
+    const templates = await prisma.routeStepConditionTemplate.findMany({
+      where: {
+        ...(conditionType ? { conditionType } : {}),
+        ...(publicOnly === 'true' ? { isPublic: true } : {})
+      },
+      orderBy: { name: 'asc' }
+    });
+    console.log(`📋 Retrieved ${templates.length} condition templates`);
+    res.json(templates);
+  } catch (error) {
+    console.error('Error fetching condition templates:', error);
+    res.status(500).json({ error: 'Failed to fetch condition templates' });
+  }
+});
+
+// POST /api/condition-templates - Create condition template
+app.post('/api/condition-templates', async (req, res) => {
+  try {
+    const template = await prisma.routeStepConditionTemplate.create({
+      data: req.body
+    });
+    console.log(`✨ Created condition template: ${template.name}`);
+    res.status(201).json(template);
+  } catch (error) {
+    console.error('Error creating condition template:', error);
+    res.status(500).json({ error: 'Failed to create condition template' });
+  }
+});
+
 // Users API
 app.get('/api/users', async (req, res) => {
   try {
